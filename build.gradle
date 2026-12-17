@@ -1,0 +1,32 @@
+plugins { id 'java' }
+group = 'com.specialattackdivinealerts'
+version = '1.0.0'
+repositories {
+    maven {
+        url = 'https://repo.runelite.net'
+        content { includeGroupByRegex 'net[.]runelite.*' }
+    }
+    mavenCentral()
+}
+dependencies {
+    compileOnly 'net.runelite:client:latest.release'
+    testImplementation 'net.runelite:client:latest.release'
+    testRuntimeOnly 'net.runelite:jshell:latest.release'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+}
+tasks.withType(JavaCompile).configureEach {
+    options.release.set(11)
+    options.encoding = 'UTF-8'
+}
+test {
+    dependsOn jar
+    systemProperty 'pluginJar', jar.archiveFile.get().asFile.absolutePath
+}
+
+tasks.register('run', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.specialattackdivinealerts.DeveloperLauncher'
+    jvmArgs '-ea'
+    args '--developer-mode', '--debug'
+}
