@@ -1,3 +1,5 @@
+![Special attack and divine potion](icon.png)
+
 # Special Attack & Divine Alerts
 
 This passive RuneLite plugin plays the nine bundled recordings without setup. It never sends game input, displays overlays, downloads sounds or sends telemetry.
@@ -8,7 +10,7 @@ After approval, open the RuneLite Plugin Hub, search for **Special Attack & Divi
 
 * **Special Attack Alerts** starts enabled. Turn the master checkbox off to mute the category while keeping individual settings. Each of 25%, 50%, 75% and 100% starts enabled with Full Sound. Select Short Sound or Custom Sound independently for each. A jump from 20% to 100% plays only the highest enabled crossing. Spending energy below a threshold rearms it.
 * **Divine Potion Alerts** starts enabled. Set Warning Before Expiration to 5–20 seconds in one-second steps (default 10). Divine Warning Sound uses DivineExpire.wav unless you choose Custom Sound. One selection covers every potion. No second sound plays at expiry.
-* **Custom files** — Enter the full local path including the .wav extension without quotes in the corresponding field. Use a regular 16-bit little-endian PCM WAV, mono or stereo, 44.1 or 48 kHz, up to 15 seconds. A missing or invalid file uses the full recording or divine default. Check the RuneLite log for diagnostics. Avoid sensitive paths because RuneLite handles settings through its profile system.
+* **Custom files** — Enable the plugin and click the green sword and potion icon in the RuneLite sidebar. Click a threshold or Divine warning, select a WAV and click Open. This selects Custom Sound for that alert only. Cancel leaves settings unchanged. The recording stays on your computer, so keep it in place. To restore a bundled sound, change the dropdown in plugin settings. You can also enter the full local path including the .wav extension without quotes in the corresponding field. Use a regular 16-bit little-endian PCM WAV, mono or stereo, 44.1 or 48 kHz, up to 15 seconds. A missing or invalid file uses the full recording or divine default. Check the RuneLite log for diagnostics. Avoid sensitive paths because RuneLite handles settings through its profile system.
 * **Audio** — Master Alert Volume controls both categories from 0% (silent) to 100% (default). This uses software scaling. The system output must support the selected format. Each category has one worker and one pending slot. New alerts replace older audio in that category. Both categories can play together.
 
 ## Timing and limitations

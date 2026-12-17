@@ -2,6 +2,9 @@ package com.specialattackdivinealerts;
 
 import com.google.inject.Provides;
 import javax.inject.Inject;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.*;
@@ -22,6 +25,10 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     private final DivinePotionMonitor divine = new DivinePotionMonitor();
     private AlertSoundManager audio;
     private boolean ready;
+    @Inject private ClientToolbar toolbar;
+    @Inject private ConfigManager manager;
+    private SoundPickerPanel picker;
+    private NavigationButton navigation;
 
     @Provides
     SpecialAttackDivineAlertsConfig provideConfig(ConfigManager manager)
@@ -32,6 +39,13 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     @Override
     protected void startUp()
     {
+        picker = new SoundPickerPanel(manager);
+        navigation = NavigationButton.builder()
+            .tooltip("Special Attack & Divine Alerts — Choose WAV files")
+            .icon(ImageUtil.loadImageResource(getClass(), "/alert-picker.png"))
+            .panel(picker)
+            .build();
+        toolbar.addNavigation(navigation);
         audio = new AlertSoundManager();
         reset();
     }
@@ -40,6 +54,8 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     protected void shutDown()
     {
         reset();
+        picker.deactivate();
+        toolbar.removeNavigation(navigation);
         audio.close();
     }
 
