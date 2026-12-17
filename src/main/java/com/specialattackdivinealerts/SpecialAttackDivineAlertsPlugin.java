@@ -1,10 +1,15 @@
 package com.specialattackdivinealerts;
 
 import com.google.inject.Provides;
+import java.awt.EventQueue;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.InputEvent;
+import java.io.File;
 import javax.inject.Inject;
-import net.runelite.client.ui.ClientToolbar;
-import net.runelite.client.ui.NavigationButton;
-import net.runelite.client.util.ImageUtil;
+import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.events.*;
@@ -23,12 +28,9 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     @Inject private SpecialAttackDivineAlertsConfig config;
     private final SpecialAttackMonitor special = new SpecialAttackMonitor();
     private final DivinePotionMonitor divine = new DivinePotionMonitor();
-    private AlertSoundManager audio;
-    private boolean ready;
-    @Inject private ClientToolbar toolbar;
     @Inject private ConfigManager manager;
-    private SoundPickerPanel picker;
-    private NavigationButton navigation;
+    private volatile AlertSoundManager audio;
+    private boolean ready;
 
     @Provides
     SpecialAttackDivineAlertsConfig provideConfig(ConfigManager manager)
@@ -39,13 +41,6 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     @Override
     protected void startUp()
     {
-        picker = new SoundPickerPanel(manager);
-        navigation = NavigationButton.builder()
-            .tooltip("Special Attack & Divine Alerts — Choose WAV files")
-            .icon(ImageUtil.loadImageResource(getClass(), "/alert-picker.png"))
-            .panel(picker)
-            .build();
-        toolbar.addNavigation(navigation);
         audio = new AlertSoundManager();
         reset();
     }
@@ -54,9 +49,60 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     protected void shutDown()
     {
         reset();
-        picker.deactivate();
-        toolbar.removeNavigation(navigation);
         audio.close();
+        audio = null;
+    }
+
+    private volatile int profileVersion;
+
+    @Subscribe
+    public void onProfileChanged(ProfileChanged event)
+    {
+        profileVersion++;
+    }
+
+    // RuneLite has no momentary config button. Both checkbox edges are actions,
+    // but only during direct mouse/keyboard input, never profile loads or sync.
+    @Subscribe
+    public void onConfigChanged(ConfigChanged event)
+    {
+        if (!"specialattackdivinealerts".equals(event.getGroup())
+            || !("browse".equals(event.getKey()) || "preview".equals(event.getKey()))
+            || event.getNewValue() == null || !SwingUtilities.isEventDispatchThread()
+            || !(EventQueue.getCurrentEvent() instanceof InputEvent)) return;
+
+        AlertSoundManager current = audio;
+        if (current == null) return;
+        AlertTarget target = config.target();
+        int version = profileVersion;
+        SwingUtilities.invokeLater(() -> {
+            if (version != profileVersion || current != audio) return;
+            if ("preview".equals(event.getKey()))
+                current.play(target.percent, config);
+            else
+                chooseWav(target, current, version);
+        });
+    }
+
+    private void chooseWav(AlertTarget target, AlertSoundManager current, int version)
+    {
+        if (current != audio) return;
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Choose WAV for " + target);
+        chooser.setAcceptAllFileFilterUsed(false);
+        chooser.setFileFilter(new FileNameExtensionFilter("WAV audio (*.wav)", "wav"));
+        java.awt.Window owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION || current != audio || version != profileVersion) return;
+        File file = chooser.getSelectedFile();
+        if (file == null || !file.isFile() || !file.canRead() || !chooser.getFileFilter().accept(file))
+        {
+            JOptionPane.showMessageDialog(owner, "Choose a readable .wav file.", "Sound file",
+                JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        target.select(manager, file);
+        JOptionPane.showMessageDialog(owner, "Custom Sound selected for " + target + ": " + file.getName()
+            + "\nClick Preview to listen. Reopen settings to refresh the displayed path and dropdown.");
     }
 
     private void reset()

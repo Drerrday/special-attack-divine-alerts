@@ -21,7 +21,7 @@ public interface SpecialAttackDivineAlertsConfig extends Config
     default SoundSelection sound25() { return SoundSelection.Full; }
 
     @ConfigItem(keyName = "path25", name = "Custom 25% WAV File",
-        description = "Choose a WAV via the sword and potion sidebar icon or enter a path. Invalid files use Full Sound.", section = SPEC, position = 4)
+        description = "Local WAV path for Custom Sound. Invalid files use Full Sound.", section = SPEC, position = 4)
     default String path25() { return ""; }
 
     @ConfigItem(keyName = "enable50", name = "Enable 50% Special Attack Alert",
@@ -33,7 +33,7 @@ public interface SpecialAttackDivineAlertsConfig extends Config
     default SoundSelection sound50() { return SoundSelection.Full; }
 
     @ConfigItem(keyName = "path50", name = "Custom 50% WAV File",
-        description = "Choose a WAV via the sword and potion sidebar icon or enter a path. Invalid files use Full Sound.", section = SPEC, position = 7)
+        description = "Local WAV path for Custom Sound. Invalid files use Full Sound.", section = SPEC, position = 7)
     default String path50() { return ""; }
 
     @ConfigItem(keyName = "enable75", name = "Enable 75% Special Attack Alert",
@@ -45,7 +45,7 @@ public interface SpecialAttackDivineAlertsConfig extends Config
     default SoundSelection sound75() { return SoundSelection.Full; }
 
     @ConfigItem(keyName = "path75", name = "Custom 75% WAV File",
-        description = "Choose a WAV via the sword and potion sidebar icon or enter a path. Invalid files use Full Sound.", section = SPEC, position = 10)
+        description = "Local WAV path for Custom Sound. Invalid files use Full Sound.", section = SPEC, position = 10)
     default String path75() { return ""; }
 
     @ConfigItem(keyName = "enable100", name = "Enable 100% Special Attack Alert",
@@ -57,7 +57,7 @@ public interface SpecialAttackDivineAlertsConfig extends Config
     default SoundSelection sound100() { return SoundSelection.Full; }
 
     @ConfigItem(keyName = "path100", name = "Custom 100% WAV File",
-        description = "Choose a WAV via the sword and potion sidebar icon or enter a path. Invalid files use Full Sound.", section = SPEC, position = 13)
+        description = "Local WAV path for Custom Sound. Invalid files use Full Sound.", section = SPEC, position = 13)
     default String path100() { return ""; }
 
     @ConfigSection(name = "Divine Potion Alerts", description = "Divine Potion Alerts", position = 13)
@@ -78,7 +78,7 @@ public interface SpecialAttackDivineAlertsConfig extends Config
     default DivineSoundSelection warning() { return DivineSoundSelection.Default; }
 
     @ConfigItem(keyName = "divinePath", name = "Custom Divine WAV File",
-        description = "Choose a WAV via the sword and potion sidebar icon or enter a path. Invalid files use the default.", section = DIVINE, position = 17)
+        description = "Local WAV path for Custom Sound. Invalid files use the default.", section = DIVINE, position = 17)
     default String divinePath() { return ""; }
 
     @ConfigSection(name = "Audio", description = "Audio", position = 17)
@@ -90,4 +90,20 @@ public interface SpecialAttackDivineAlertsConfig extends Config
         description = "Volume for both alert types. Zero mutes all alerts.", section = AUDIO, position = 18)
     default int volume() { return 100; }
 
+    @ConfigSection(name = "Sound tools", description = "Click either checkbox again to repeat.", position = 19)
+    String TOOLS = "TOOLS";
+
+    @ConfigItem(keyName = "target", name = "Alert to edit",
+        description = "Select the alert for both actions below.", section = TOOLS, position = 20)
+    default AlertTarget target() { return AlertTarget.SPEC25; }
+
+    @ConfigItem(keyName = "browse", name = "Choose WAV (click)",
+        description = "Every click opens a local file picker and choosing a file sets Custom Sound. Reopen settings to refresh fields.",
+        section = TOOLS, position = 21)
+    default boolean browse() { return false; }
+
+    @ConfigItem(keyName = "preview", name = "Preview (click)",
+        description = "Every click plays the selected alert at master volume. Enable the plugin first.",
+        section = TOOLS, position = 22)
+    default boolean preview() { return false; }
 }

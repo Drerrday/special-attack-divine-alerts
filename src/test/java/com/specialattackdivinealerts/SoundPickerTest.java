@@ -1,8 +1,6 @@
 package com.specialattackdivinealerts;
 
 import java.io.File;
-import javax.imageio.ImageIO;
-import javax.swing.SwingUtilities;
 import net.runelite.client.config.ConfigManager;
 import org.junit.Test;
 import static org.junit.Assert.*;
@@ -15,11 +13,11 @@ public class SoundPickerTest
         String group = "specialattackdivinealerts";
         File wav = new File("my sound.wav");
         String[] keys = {"25", "50", "75", "100", "divine"};
-        assertEquals(keys.length, SoundPickerPanel.Target.values().length);
+        assertEquals(keys.length, AlertTarget.values().length);
         for (int i = 0; i < keys.length; i++)
         {
             ConfigManager config = mock(ConfigManager.class);
-            SoundPickerPanel.Target.values()[i].select(config, wav);
+            AlertTarget.values()[i].select(config, wav);
             verify(config).setConfiguration(group, i == 4 ? "divinePath" : "path" + keys[i], wav.getAbsolutePath());
             if (i == 4)
                 verify(config).setConfiguration(group, "warning", DivineSoundSelection.Custom);
@@ -29,11 +27,11 @@ public class SoundPickerTest
         }
     }
 
-    @Test public void panelOpensWithoutChangingConfig() throws Exception
+    @Test public void previewUsesMatchingRecording()
     {
-        assertEquals(24, ImageIO.read(getClass().getResource("/alert-picker.png")).getWidth());
-        ConfigManager manager = mock(ConfigManager.class);
-        SwingUtilities.invokeAndWait(() -> new SoundPickerPanel(manager).deactivate());
-        verifyNoInteractions(manager);
+        SpecialAttackDivineAlertsConfig config = new SpecialAttackDivineAlertsConfig() {};
+        String[] names = {"Spec25perc.wav", "Spec50perc.wav", "Spec75perc.wav", "spec100perc.wav", "DivineExpire.wav"};
+        for (AlertTarget target : AlertTarget.values())
+            assertEquals(names[target.ordinal()], Recording.choose(target.percent, config).resource);
     }
 }
