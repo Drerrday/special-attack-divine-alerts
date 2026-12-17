@@ -14,6 +14,24 @@ final class AlertSoundManager implements AutoCloseable
     private final Lane special = new Lane();
     private final Lane divine = new Lane();
 
+    // Only gameplay events use this gate. Zero identifies the shared divine warning.
+    private final Map<Integer, Long> lastTrigger = new HashMap<>();
+
+    void playAutomatic(int threshold, SpecialAttackDivineAlertsConfig config)
+    {
+        if (config.volume() > 0 && acceptTrigger(threshold, System.nanoTime()))
+            play(threshold, config);
+    }
+
+    boolean acceptTrigger(int threshold, long now)
+    {
+        Long previous = lastTrigger.get(threshold);
+        if (previous != null && now - previous < TimeUnit.SECONDS.toNanos(10))
+            return false;
+        lastTrigger.put(threshold, now);
+        return true;
+    }
+
     void play(int threshold, SpecialAttackDivineAlertsConfig config)
     {
         int volume = Math.min(100, config.volume());

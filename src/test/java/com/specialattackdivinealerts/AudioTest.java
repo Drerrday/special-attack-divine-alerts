@@ -93,4 +93,20 @@ public class AudioTest
             manager.play(0, new SpecialAttackDivineAlertsConfig() { public int volume() { return 0; } });
         }
     }
+
+    @Test public void independentCooldownsDoNotExtendOnSuppressedEvents()
+    {
+        try (AlertSoundManager manager = new AlertSoundManager())
+        {
+            long start = -1000L;
+            long duration = TimeUnit.SECONDS.toNanos(10);
+            for (int target : new int[]{25, 50, 75, 100, 0})
+            {
+                assertTrue(manager.acceptTrigger(target, start));
+                assertFalse(manager.acceptTrigger(target, start));
+                assertFalse(manager.acceptTrigger(target, start + duration - 1));
+                assertTrue(manager.acceptTrigger(target, start + duration));
+            }
+        }
+    }
 }

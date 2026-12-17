@@ -137,7 +137,7 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
             ready = true;
         }
         if (divine.update(client::getVarbitValue, config.seconds(), config.divine()))
-            audio.play(0, config);
+            audio.playAutomatic(0, config);
     }
 
     @Subscribe
@@ -146,7 +146,7 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
         if (ready && event.getVarpId() == VarPlayerID.SA_ENERGY)
         {
             int threshold = special.update(event.getValue(), config);
-            if (threshold != 0) audio.play(threshold, config);
+            if (threshold != 0) audio.playAutomatic(threshold, config);
         }
     }
 }

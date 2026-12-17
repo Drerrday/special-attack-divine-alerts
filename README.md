@@ -16,6 +16,8 @@ After approval, open the RuneLite Plugin Hub, search for **Special Attack & Divi
 
 ## Timing and limitations
 
+Each special attack threshold has its own 10-second cooldown. All divine warnings share a separate 10-second cooldown. Repeated triggers during those 10 seconds are skipped without extending the cooldown or queuing a delayed sound. A suppressed crossing never falls back to a lower threshold. Manual previews bypass cooldowns and leave them unchanged.
+
 The first reliable logged-in tick establishes the baseline. VarbitChanged reports VarPlayerID.SA_ENERGY in tenths of a percent. Changes while disabled still update the baseline. Changing settings never initiates playback.
 
 Divine super attack, super strength, super defence, ranging, magic, super combat, bastion and battlemage use eight gameval VarbitID potion timers. The first three correspond to attack, strength and defence. There are no additional ordinary divine melee potions in these definitions. The game normally grants five minutes (500 game ticks). The plugin reads remaining ticks directly each GameTick, following [RuneLite's timer implementation](https://github.com/runelite/runelite/blob/master/runelite-client/src/main/java/net/runelite/client/plugins/timersandbuffs/TimersAndBuffsPlugin.java). It ignores defence time covered by moonlight, allowing a tick of skew.
