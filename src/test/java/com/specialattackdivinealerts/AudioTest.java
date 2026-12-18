@@ -1,6 +1,8 @@
 package com.specialattackdivinealerts;
 
 import java.nio.file.*;
+import net.runelite.client.audio.AudioPlayer;
+import static org.mockito.Mockito.*;
 import java.util.concurrent.*;
 import java.util.jar.JarFile;
 import org.junit.*;
@@ -10,7 +12,8 @@ import static org.junit.Assert.*;
 public class AudioTest
 {
     @Rule public TemporaryFolder folder = new TemporaryFolder();
-    private final AlertSoundManager.Lane lane = new AlertSoundManager.Lane();
+    private final AudioPlayer player = mock(AudioPlayer.class);
+    private final AlertSoundManager.Lane lane = new AlertSoundManager.Lane(player);
     @After public void stop() { lane.worker.shutdownNow(); }
 
     @Test public void exactMappingsAndJarStreams() throws Exception
@@ -32,7 +35,7 @@ public class AudioTest
                 {
                     assertArrayEquals(Files.readAllBytes(Paths.get("src/main/resources", name)), in.readAllBytes());
                 }
-                assertEquals(1, lane.resolve(r).format.getChannels());
+                assertEquals(1, lane.resolve(r).channels);
                 assertSame(lane.resolve(r), lane.resolve(r));
             }
         }
@@ -61,17 +64,40 @@ public class AudioTest
         java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(data).order(java.nio.ByteOrder.LITTLE_ENDIAN);
         header.putInt(24, 44100).putInt(28, 88200);
         Files.write(path, data);
-        assertEquals(44100, lane.resolve(spec).format.getSampleRate(), 0);
+        assertEquals(44100, lane.resolve(spec).rate, 0);
         assertArrayEquals(lane.resolve(spec).bytes, lane.resolve(divine).bytes);
         assertSame(lane.resolve(spec), lane.resolve(spec));
+    }
+
+    private byte[] scaled(byte[] data, int volume)
+    {
+        byte[] copy = data.clone();
+        AlertSoundManager.scale(copy, 0, copy.length, volume);
+        return copy;
+    }
+
+    @Test public void forwardsPlayableWavToRuneLite() throws Exception
+    {
+        Recording r = Recording.spec(25, SoundSelection.Full, "");
+        AlertSoundManager.Sample sample = lane.resolve(r);
+        lane.submit(r, 50);
+        lane.worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        org.mockito.ArgumentCaptor<java.io.InputStream> in =
+            org.mockito.ArgumentCaptor.forClass(java.io.InputStream.class);
+        verify(player).play(in.capture(), eq(0f));
+        try (javax.sound.sampled.AudioInputStream wav = javax.sound.sampled.AudioSystem.getAudioInputStream(in.getValue()))
+        {
+            assertArrayEquals(scaled(java.util.Arrays.copyOfRange(sample.bytes, sample.offset,
+                sample.offset + sample.length), 50), wav.readAllBytes());
+        }
     }
 
     @Test public void softwareVolume()
     {
         byte[] data = {0, -128, 0, 64};
-        assertArrayEquals(new byte[4], AlertSoundManager.scale(data, 0));
-        assertArrayEquals(new byte[]{0, -64, 0, 32}, AlertSoundManager.scale(data, 50));
-        assertArrayEquals(data, AlertSoundManager.scale(data, 100));
+        assertArrayEquals(new byte[4], scaled(data, 0));
+        assertArrayEquals(new byte[]{0, -64, 0, 32}, scaled(data, 50));
+        assertArrayEquals(data, scaled(data, 100));
     }
 
     @Test public void boundedPlaybackAndShutdown() throws Exception
@@ -88,7 +114,7 @@ public class AudioTest
         assertTrue(lane.worker.getQueue().isEmpty());
         stop();
         assertTrue(lane.worker.awaitTermination(2, TimeUnit.SECONDS));
-        try (AlertSoundManager manager = new AlertSoundManager())
+        try (AlertSoundManager manager = new AlertSoundManager(player))
         {
             manager.play(0, new SpecialAttackDivineAlertsConfig() { public int volume() { return 0; } });
         }
@@ -96,7 +122,7 @@ public class AudioTest
 
     @Test public void independentCooldownsDoNotExtendOnSuppressedEvents()
     {
-        try (AlertSoundManager manager = new AlertSoundManager())
+        try (AlertSoundManager manager = new AlertSoundManager(player))
         {
             long start = -1000L;
             long duration = TimeUnit.SECONDS.toNanos(10);

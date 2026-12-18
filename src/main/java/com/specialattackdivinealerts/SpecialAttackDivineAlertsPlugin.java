@@ -2,7 +2,7 @@ package com.specialattackdivinealerts;
 
 import com.google.inject.Provides;
 import java.awt.EventQueue;
-import java.awt.KeyboardFocusManager;
+import net.runelite.client.audio.AudioPlayer;
 import java.awt.event.InputEvent;
 import java.io.File;
 import javax.inject.Inject;
@@ -29,6 +29,7 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     private final SpecialAttackMonitor special = new SpecialAttackMonitor();
     private final DivinePotionMonitor divine = new DivinePotionMonitor();
     @Inject private ConfigManager manager;
+    @Inject private AudioPlayer player;
     private volatile AlertSoundManager audio;
     private boolean ready;
 
@@ -41,7 +42,7 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
     @Override
     protected void startUp()
     {
-        audio = new AlertSoundManager();
+        audio = new AlertSoundManager(player);
         reset();
     }
 
@@ -91,7 +92,7 @@ public class SpecialAttackDivineAlertsPlugin extends Plugin
         chooser.setDialogTitle("Choose WAV for " + target);
         chooser.setAcceptAllFileFilterUsed(false);
         chooser.setFileFilter(new FileNameExtensionFilter("WAV audio (*.wav)", "wav"));
-        java.awt.Window owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        java.awt.Component owner = client.getCanvas();
         if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION || current != audio || version != profileVersion) return;
         File file = chooser.getSelectedFile();
         if (file == null || !file.isFile() || !file.canRead() || !chooser.getFileFilter().accept(file))

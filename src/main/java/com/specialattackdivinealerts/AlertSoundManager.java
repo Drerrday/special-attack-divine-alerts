@@ -4,15 +4,23 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
-import javax.sound.sampled.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import net.runelite.client.audio.AudioPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 final class AlertSoundManager implements AutoCloseable
 {
     private static final Logger LOG = LoggerFactory.getLogger(AlertSoundManager.class);
-    private final Lane special = new Lane();
-    private final Lane divine = new Lane();
+    private final Lane special;
+    private final Lane divine;
+
+    AlertSoundManager(AudioPlayer player)
+    {
+        special = new Lane(player);
+        divine = new Lane(player);
+    }
 
     // Only gameplay events use this gate. Zero identifies the shared divine warning.
     private final Map<Integer, Long> lastTrigger = new HashMap<>();
@@ -53,7 +61,7 @@ final class AlertSoundManager implements AutoCloseable
         divine.worker.shutdownNow();
     }
 
-    // Each category can interrupt itself, but cannot starve the other category.
+    // Each category has one pending slot. RuneLite owns clips once playback starts.
     static final class Lane
     {
         final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
@@ -68,7 +76,14 @@ final class AlertSoundManager implements AutoCloseable
         private final Map<String, String> failures = new HashMap<>();
         private boolean deviceError;
 
-        Lane() { worker.allowCoreThreadTimeOut(true); }
+        private final AudioPlayer player;
+        private final Deque<Long> finishes = new ArrayDeque<>();
+
+        Lane(AudioPlayer player)
+        {
+            this.player = player;
+            worker.allowCoreThreadTimeOut(true);
+        }
 
         void cancel()
         {
@@ -84,21 +99,14 @@ final class AlertSoundManager implements AutoCloseable
                 {
                     Sample sample = resolve(recording);
                     if (token != generation) return;
-                    byte[] data = scale(sample.bytes, volume);
-                    try (SourceDataLine line = AudioSystem.getSourceDataLine(sample.format))
-                    {
-                        line.open(sample.format, 8192);
-                        line.start();
-                        for (int offset = 0; offset < data.length && generation == token;)
-                        {
-                            int written = line.write(data, offset, Math.min(4096, data.length - offset));
-                            if (written <= 0) break;
-                            offset += written;
-                        }
-                        if (generation == token) line.drain();
-                        else line.flush();
-                        deviceError = false;
-                    }
+                    long now = System.nanoTime();
+                    finishes.removeIf(end -> now - end >= 0);
+                    if (finishes.size() >= 2) return;
+                    InputStream stream = sample.stream(volume);
+                    if (token != generation) return;
+                    player.play(stream, 0f);
+                    finishes.add(System.nanoTime() + sample.durationNanos());
+                    deviceError = false;
                 }
                 catch (Exception e)
                 {
@@ -146,53 +154,84 @@ final class AlertSoundManager implements AutoCloseable
     static final class Sample
     {
         final String key;
-        final AudioFormat format;
         final byte[] bytes;
+        final int rate, channels, offset, length;
 
-        Sample(String key, AudioFormat format, byte[] bytes)
+        Sample(String key, byte[] bytes, int rate, int channels, int offset, int length)
         {
             this.key = key;
-            this.format = format;
             this.bytes = bytes;
+            this.rate = rate;
+            this.channels = channels;
+            this.offset = offset;
+            this.length = length;
         }
-    }
 
-    private static Sample decode(InputStream raw, String key) throws Exception
-    {
-        try (BufferedInputStream stream = new BufferedInputStream(Objects.requireNonNull(raw)))
+        long durationNanos()
         {
-            stream.mark(16);
-            if (new DataInputStream(stream).readInt() != 0x52494646) throw new IOException();
-            stream.reset();
-            try (AudioInputStream input = AudioSystem.getAudioInputStream(stream))
-            {
-                AudioFormat f = input.getFormat();
-                long frames = input.getFrameLength();
-                if (!AudioFormat.Encoding.PCM_SIGNED.equals(f.getEncoding()) || f.isBigEndian()
-                    || f.getSampleSizeInBits() != 16 || f.getChannels() < 1 || f.getChannels() > 2
-                    || f.getFrameSize() != 2 * f.getChannels() || frames <= 0
-                    || (f.getSampleRate() != 44100 && f.getSampleRate() != 48000)
-                    || frames > f.getSampleRate() * 15)
-                    throw new UnsupportedAudioFileException();
-                byte[] bytes = new byte[(int) frames * f.getFrameSize()];
-                new DataInputStream(input).readFully(bytes);
-                return new Sample(key, f, bytes);
-            }
+            return TimeUnit.SECONDS.toNanos(length) / (rate * channels * 2);
+        }
+
+        InputStream stream(int volume)
+        {
+            if (volume >= 100) return new ByteArrayInputStream(bytes);
+            byte[] adjusted = bytes.clone();
+            scale(adjusted, offset, length, volume);
+            return new ByteArrayInputStream(adjusted);
         }
     }
 
-    static byte[] scale(byte[] original, int volume)
+    // Validate the supported PCM subset and locate samples for software volume.
+    // Preserve the RIFF header and metadata for RuneLite's decoder.
+    private static Sample decode(InputStream raw, String key) throws IOException
+    {
+        final int max = 3 * 1024 * 1024;
+        byte[] bytes;
+        try (InputStream input = Objects.requireNonNull(raw))
+        {
+            bytes = input.readNBytes(max + 1);
+        }
+        ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (bytes.length < 44 || bytes.length > max || b.getInt(0) != 0x46464952
+            || b.getInt(8) != 0x45564157 || b.getInt(4) != bytes.length - 8)
+            throw new IOException("Invalid RIFF WAVE");
+        int rate = 0, channels = 0;
+        for (int pos = 12; pos <= bytes.length - 8;)
+        {
+            int id = b.getInt(pos);
+            int size = b.getInt(pos + 4);
+            pos += 8;
+            if (size < 0 || size > bytes.length - pos) throw new IOException("Truncated chunk");
+            if (id == 0x20746d66) // fmt
+            {
+                if (size < 16 || rate != 0) throw new IOException("Invalid format chunk");
+                channels = b.getShort(pos + 2);
+                rate = b.getInt(pos + 4);
+                if (b.getShort(pos) != 1 || channels < 1 || channels > 2
+                    || (rate != 44100 && rate != 48000) || b.getShort(pos + 14) != 16
+                    || b.getShort(pos + 12) != channels * 2 || b.getInt(pos + 8) != rate * channels * 2)
+                    throw new IOException("Unsupported PCM format");
+            }
+            else if (id == 0x61746164) // data
+            {
+                if (rate == 0 || size == 0 || size > 15 * rate * channels * 2 || size % (channels * 2) != 0)
+                    throw new IOException("Invalid sample length");
+                return new Sample(key, bytes, rate, channels, pos, size);
+            }
+            pos += size + (size & 1);
+        }
+        throw new IOException("Missing audio data");
+    }
+
+    static void scale(byte[] data, int offset, int length, int volume)
     {
         int percent = Math.max(0, Math.min(100, volume));
-        if (percent == 100) return original;
-        byte[] copy = new byte[original.length];
-        for (int i = 0; i < copy.length; i += 2)
+        for (int i = offset; i < offset + length; i += 2)
         {
-            int sample = (original[i] & 255) | (original[i + 1] << 8);
+            int sample = (data[i] & 255) | (data[i + 1] << 8);
             int scaled = sample * percent / 100;
-            copy[i] = (byte) scaled;
-            copy[i + 1] = (byte) (scaled >> 8);
+            data[i] = (byte) scaled;
+            data[i + 1] = (byte) (scaled >> 8);
         }
-        return copy;
     }
 }
